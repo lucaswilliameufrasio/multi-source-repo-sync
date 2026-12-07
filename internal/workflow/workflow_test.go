@@ -91,12 +91,12 @@ func manifest() config.Config {
 	}
 }
 
-func heads(euf string, tix string) map[string]map[string]string {
+func heads(euf string, acme string) map[string]map[string]string {
 	sha := func(c string) string { return strings.Repeat(c, 40) }
 	return map[string]map[string]string{
 		"Initech-Org/api-gateway": {"main": sha(euf)},
-		"Acme-Org/api-gateway":    {"main": sha(tix)},
-		"Globex-Org/api-gateway":  {"main": sha(tix)},
+		"Acme-Org/api-gateway":    {"main": sha(acme)},
+		"Globex-Org/api-gateway":  {"main": sha(acme)},
 	}
 }
 

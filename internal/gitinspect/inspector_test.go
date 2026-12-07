@@ -28,9 +28,9 @@ func TestCompareRepositoryHistories(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			tixNow, globex, leftSHA, rightSHA := historyPair(t, testCase.name)
+			acme, globex, leftSHA, rightSHA := historyPair(t, testCase.name)
 			inspector := New()
-			got, err := inspector.Compare(context.Background(), tixNow, globex, []BranchHeads{{
+			got, err := inspector.Compare(context.Background(), acme, globex, []BranchHeads{{
 				Name:     "develop",
 				LeftSHA:  leftSHA,
 				RightSHA: rightSHA,
@@ -55,9 +55,9 @@ func TestCompareRepositoryHistories(t *testing.T) {
 func TestCompareRejectsStaleExpectedHead(t *testing.T) {
 	t.Parallel()
 
-	tixNow, globex, _, globexSHA := historyPair(t, "Acme behind")
+	acme, globex, _, globexSHA := historyPair(t, "Acme behind")
 	inspector := New()
-	_, err := inspector.Compare(context.Background(), tixNow, globex, []BranchHeads{{
+	_, err := inspector.Compare(context.Background(), acme, globex, []BranchHeads{{
 		Name:     "develop",
 		LeftSHA:  strings.Repeat("0", 40),
 		RightSHA: globexSHA,
@@ -83,24 +83,24 @@ func TestCompareRejectsInvalidSHA(t *testing.T) {
 func TestPushCandidateCreatesNewBranchWithoutMovingBaseAndIsIdempotent(t *testing.T) {
 	t.Parallel()
 
-	tixRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "clean divergence")
+	acmeRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "clean divergence")
 	inspector := GitInspector{Binary: "git", Env: env}
 	candidateName := "sync/multi-source-repo-sync/globex-to-acme/develop/" + targetSHA[:12] + "-" + sourceSHA[:12]
 
-	candidate, err := inspector.PushCandidate(context.Background(), tixRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
+	candidate, err := inspector.PushCandidate(context.Background(), acmeRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
 	if err != nil {
 		t.Fatalf("PushCandidate() error = %v", err)
 	}
 	if candidate.AlreadyPushed || candidate.BranchName != candidateName {
 		t.Fatalf("candidate = %+v, want newly pushed candidate %q", candidate, candidateName)
 	}
-	assertRemoteRef(t, tixRemote, "refs/heads/develop", targetSHA)
+	assertRemoteRef(t, acmeRemote, "refs/heads/develop", targetSHA)
 	assertRemoteRef(t, globexRemote, "refs/heads/develop", sourceSHA)
-	assertRemoteRef(t, tixRemote, "refs/heads/"+candidateName, candidate.CommitSHA)
+	assertRemoteRef(t, acmeRemote, "refs/heads/"+candidateName, candidate.CommitSHA)
 
 	verifyPath := filepath.Join(t.TempDir(), "verify")
-	gitRun(t, "", "clone", "--quiet", tixRemote, verifyPath)
-	gitRun(t, verifyPath, "fetch", "--quiet", tixRemote, "refs/heads/"+candidateName)
+	gitRun(t, "", "clone", "--quiet", acmeRemote, verifyPath)
+	gitRun(t, verifyPath, "fetch", "--quiet", acmeRemote, "refs/heads/"+candidateName)
 	baseInCandidate := gitRun(t, verifyPath, "merge-base", targetSHA, candidate.CommitSHA)
 	if strings.TrimSpace(string(baseInCandidate)) != targetSHA {
 		t.Fatalf("candidate's merge base = %q, want target head %q", strings.TrimSpace(string(baseInCandidate)), targetSHA)
@@ -109,7 +109,7 @@ func TestPushCandidateCreatesNewBranchWithoutMovingBaseAndIsIdempotent(t *testin
 		t.Fatalf("source head is not preserved in candidate history: %v", err)
 	}
 
-	repeated, err := inspector.PushCandidate(context.Background(), tixRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
+	repeated, err := inspector.PushCandidate(context.Background(), acmeRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
 	if err != nil {
 		t.Fatalf("idempotent PushCandidate() error = %v", err)
 	}
@@ -121,52 +121,52 @@ func TestPushCandidateCreatesNewBranchWithoutMovingBaseAndIsIdempotent(t *testin
 func TestPushCandidateStopsOnConflictAndPreservesRemoteRefs(t *testing.T) {
 	t.Parallel()
 
-	tixRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "conflicting divergence")
+	acmeRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "conflicting divergence")
 	candidateName := "sync/multi-source-repo-sync/globex-to-acme/develop/test-conflict"
 	_, err := (GitInspector{Binary: "git", Env: env}).PushCandidate(
-		context.Background(), tixRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA,
+		context.Background(), acmeRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA,
 	)
 	if err == nil || !strings.Contains(err.Error(), "merge conflicts") {
 		t.Fatalf("PushCandidate() error = %v, want conflict stop", err)
 	}
-	assertRemoteRef(t, tixRemote, "refs/heads/develop", targetSHA)
+	assertRemoteRef(t, acmeRemote, "refs/heads/develop", targetSHA)
 	assertRemoteRef(t, globexRemote, "refs/heads/develop", sourceSHA)
-	assertRemoteAbsent(t, tixRemote, "refs/heads/"+candidateName)
+	assertRemoteAbsent(t, acmeRemote, "refs/heads/"+candidateName)
 }
 
 func TestPushCandidateStopsOnUnrelatedHistories(t *testing.T) {
 	t.Parallel()
 
-	tixRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "unrelated histories")
+	acmeRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "unrelated histories")
 	candidateName := "sync/multi-source-repo-sync/globex-to-acme/develop/unrelated"
 	_, err := (GitInspector{Binary: "git", Env: env}).PushCandidate(
-		context.Background(), tixRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA,
+		context.Background(), acmeRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA,
 	)
 	if err == nil || !strings.Contains(err.Error(), "no common ancestor") {
 		t.Fatalf("PushCandidate() error = %v, want unrelated-history stop", err)
 	}
-	assertRemoteRef(t, tixRemote, "refs/heads/develop", targetSHA)
+	assertRemoteRef(t, acmeRemote, "refs/heads/develop", targetSHA)
 	assertRemoteRef(t, globexRemote, "refs/heads/develop", sourceSHA)
-	assertRemoteAbsent(t, tixRemote, "refs/heads/"+candidateName)
+	assertRemoteAbsent(t, acmeRemote, "refs/heads/"+candidateName)
 }
 
 func TestPushCandidateNeverOverwritesExistingCandidateBranch(t *testing.T) {
 	t.Parallel()
 
-	tixRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "Acme behind")
+	acmeRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "Acme behind")
 	inspector := GitInspector{Binary: "git", Env: env}
 	candidateName := "sync/multi-source-repo-sync/globex-to-acme/develop/collision"
-	candidate, err := inspector.PushCandidate(context.Background(), tixRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
+	candidate, err := inspector.PushCandidate(context.Background(), acmeRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
 	if err != nil {
 		t.Fatalf("initial PushCandidate() error = %v", err)
 	}
-	gitRun(t, tixRemote, "update-ref", "refs/heads/"+candidateName, targetSHA)
+	gitRun(t, acmeRemote, "update-ref", "refs/heads/"+candidateName, targetSHA)
 
-	_, err = inspector.PushCandidate(context.Background(), tixRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
+	_, err = inspector.PushCandidate(context.Background(), acmeRemote, globexRemote, "develop", candidateName, targetSHA, sourceSHA)
 	if err == nil || !strings.Contains(err.Error(), "already exists with different history") {
 		t.Fatalf("second PushCandidate() error = %v, want collision stop", err)
 	}
-	assertRemoteRef(t, tixRemote, "refs/heads/"+candidateName, targetSHA)
+	assertRemoteRef(t, acmeRemote, "refs/heads/"+candidateName, targetSHA)
 	if candidate.CommitSHA == targetSHA {
 		t.Fatal("test candidate should not equal target branch head")
 	}
@@ -175,16 +175,16 @@ func TestPushCandidateNeverOverwritesExistingCandidateBranch(t *testing.T) {
 func TestPushCandidateRejectsStaleHeadsWithoutPushing(t *testing.T) {
 	t.Parallel()
 
-	tixRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "Acme behind")
+	acmeRemote, globexRemote, targetSHA, sourceSHA, env := pushHistoryPair(t, "Acme behind")
 	candidateName := "sync/multi-source-repo-sync/globex-to-acme/develop/stale"
 	_, err := (GitInspector{Binary: "git", Env: env}).PushCandidate(
-		context.Background(), tixRemote, globexRemote, "develop", candidateName, strings.Repeat("0", 40), sourceSHA,
+		context.Background(), acmeRemote, globexRemote, "develop", candidateName, strings.Repeat("0", 40), sourceSHA,
 	)
 	if err == nil || !strings.Contains(err.Error(), "changed since planning") {
 		t.Fatalf("PushCandidate() error = %v, want stale-head stop", err)
 	}
-	assertRemoteRef(t, tixRemote, "refs/heads/develop", targetSHA)
-	assertRemoteAbsent(t, tixRemote, "refs/heads/"+candidateName)
+	assertRemoteRef(t, acmeRemote, "refs/heads/develop", targetSHA)
+	assertRemoteAbsent(t, acmeRemote, "refs/heads/"+candidateName)
 }
 
 func TestPushCandidateRejectsDevTestBeforeUsingGit(t *testing.T) {
@@ -203,7 +203,7 @@ func historyPair(t *testing.T, scenario string) (string, string, string, string)
 	seed := filepath.Join(base, "seed")
 	createRepository(t, seed, "base.txt", "base\n")
 	seedSHA := gitOutput(t, seed, "rev-parse", "HEAD")
-	tixNow := cloneRepository(t, seed, filepath.Join(base, "acme"))
+	acme := cloneRepository(t, seed, filepath.Join(base, "acme"))
 	globex := cloneRepository(t, seed, filepath.Join(base, "globex"))
 
 	switch scenario {
@@ -211,12 +211,12 @@ func historyPair(t *testing.T, scenario string) (string, string, string, string)
 	case "Acme behind":
 		commitFile(t, globex, "globex.txt", "globex\n")
 	case "Globex behind":
-		commitFile(t, tixNow, "acme.txt", "acme\n")
+		commitFile(t, acme, "acme.txt", "acme\n")
 	case "clean divergence":
-		commitFile(t, tixNow, "acme.txt", "acme\n")
+		commitFile(t, acme, "acme.txt", "acme\n")
 		commitFile(t, globex, "globex.txt", "globex\n")
 	case "conflicting divergence":
-		commitFile(t, tixNow, "base.txt", "Acme change\n")
+		commitFile(t, acme, "base.txt", "Acme change\n")
 		commitFile(t, globex, "base.txt", "Globex change\n")
 	case "unrelated histories":
 		globex = filepath.Join(base, "unrelated")
@@ -225,30 +225,30 @@ func historyPair(t *testing.T, scenario string) (string, string, string, string)
 		t.Fatalf("unknown test history scenario %q", scenario)
 	}
 
-	leftSHA := gitOutput(t, tixNow, "rev-parse", "HEAD")
+	leftSHA := gitOutput(t, acme, "rev-parse", "HEAD")
 	rightSHA := gitOutput(t, globex, "rev-parse", "HEAD")
 	if scenario == "same" && leftSHA != seedSHA {
 		t.Fatalf("clone head = %s, want seed head %s", leftSHA, seedSHA)
 	}
-	return tixNow, globex, leftSHA, rightSHA
+	return acme, globex, leftSHA, rightSHA
 }
 
 func pushHistoryPair(t *testing.T, scenario string) (string, string, string, string, []string) {
 	t.Helper()
 
 	root := t.TempDir()
-	tixSeed := filepath.Join(root, "acme-seed")
-	createRepository(t, tixSeed, "base.txt", "base\n")
-	globexSeed := tixSeed
+	acmeSeed := filepath.Join(root, "acme-seed")
+	createRepository(t, acmeSeed, "base.txt", "base\n")
+	globexSeed := acmeSeed
 	if scenario == "unrelated histories" {
 		globexSeed = filepath.Join(root, "globex-seed")
 		createRepository(t, globexSeed, "base.txt", "separate history\n")
 	}
-	tixWorking := cloneRepository(t, tixSeed, filepath.Join(root, "acme-working"))
+	acmeWorking := cloneRepository(t, acmeSeed, filepath.Join(root, "acme-working"))
 	globexWorking := cloneRepository(t, globexSeed, filepath.Join(root, "globex-working"))
-	tixRemote := filepath.Join(root, "acme.git")
+	acmeRemote := filepath.Join(root, "acme.git")
 	globexRemote := filepath.Join(root, "globex.git")
-	gitRun(t, "", "clone", "--quiet", "--bare", tixSeed, tixRemote)
+	gitRun(t, "", "clone", "--quiet", "--bare", acmeSeed, acmeRemote)
 	gitRun(t, "", "clone", "--quiet", "--bare", globexSeed, globexRemote)
 
 	switch scenario {
@@ -256,13 +256,13 @@ func pushHistoryPair(t *testing.T, scenario string) (string, string, string, str
 		commitFile(t, globexWorking, "globex.txt", "globex\n")
 		gitRun(t, globexWorking, "push", "--quiet", globexRemote, "develop")
 	case "clean divergence":
-		commitFile(t, tixWorking, "acme.txt", "acme\n")
-		gitRun(t, tixWorking, "push", "--quiet", tixRemote, "develop")
+		commitFile(t, acmeWorking, "acme.txt", "acme\n")
+		gitRun(t, acmeWorking, "push", "--quiet", acmeRemote, "develop")
 		commitFile(t, globexWorking, "globex.txt", "globex\n")
 		gitRun(t, globexWorking, "push", "--quiet", globexRemote, "develop")
 	case "conflicting divergence":
-		commitFile(t, tixWorking, "base.txt", "Acme change\n")
-		gitRun(t, tixWorking, "push", "--quiet", tixRemote, "develop")
+		commitFile(t, acmeWorking, "base.txt", "Acme change\n")
+		gitRun(t, acmeWorking, "push", "--quiet", acmeRemote, "develop")
 		commitFile(t, globexWorking, "base.txt", "Globex change\n")
 		gitRun(t, globexWorking, "push", "--quiet", globexRemote, "develop")
 	case "unrelated histories":
@@ -270,13 +270,13 @@ func pushHistoryPair(t *testing.T, scenario string) (string, string, string, str
 		t.Fatalf("unknown push history scenario %q", scenario)
 	}
 
-	targetSHA := gitOutput(t, tixRemote, "rev-parse", "refs/heads/develop")
+	targetSHA := gitOutput(t, acmeRemote, "rev-parse", "refs/heads/develop")
 	sourceSHA := gitOutput(t, globexRemote, "rev-parse", "refs/heads/develop")
 	globalConfig := filepath.Join(root, "gitconfig")
 	if err := os.WriteFile(globalConfig, []byte("[user]\n\tname = Sync Test\n\temail = sync-test@example.invalid\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return tixRemote, globexRemote, targetSHA, sourceSHA, []string{"GIT_CONFIG_GLOBAL=" + globalConfig}
+	return acmeRemote, globexRemote, targetSHA, sourceSHA, []string{"GIT_CONFIG_GLOBAL=" + globalConfig}
 }
 
 func assertRemoteRef(t *testing.T, remote string, ref string, wantSHA string) {

@@ -49,10 +49,10 @@ func TestPlanPreservesDevTestAndOnlyInspectsConfiguredBranches(t *testing.T) {
 	reader := fakeReader{snapshots: map[string]github.Snapshot{
 		"Acme-Org/api-gateway": {
 			Branches: map[string]string{
-				"main":             "same-main",
-				"develop":          "tix-develop",
-				"dev-test":         "tix-dev-test",
-				"feature/only-tix": "feature-sha",
+				"main":              "same-main",
+				"develop":           "acme-develop",
+				"dev-test":          "acme-dev-test",
+				"feature/only-acme": "feature-sha",
 			},
 			OpenPullRequests: []domain.PullRequest{{Side: "acme", Number: 31, HeadBranch: "bugfix/security", BaseBranch: "develop"}},
 		},
@@ -94,8 +94,8 @@ func TestPlanPreservesDevTestAndOnlyInspectsConfiguredBranches(t *testing.T) {
 	if !reflect.DeepEqual(branches["develop"].PRTargets, []string{"acme", "globex"}) {
 		t.Fatalf("develop PR targets = %#v, want both sides", branches["develop"].PRTargets)
 	}
-	if branches["feature/only-tix"].Policy != "inventory_only" || branches["feature/only-tix"].Assessment != "missing_on_globex" {
-		t.Fatalf("feature branch status = %+v, want inventory-only and preserved", branches["feature/only-tix"])
+	if branches["feature/only-acme"].Policy != "inventory_only" || branches["feature/only-acme"].Assessment != "missing_on_globex" {
+		t.Fatalf("feature branch status = %+v, want inventory-only and preserved", branches["feature/only-acme"])
 	}
 	if len(report.Repositories[0].Left.OpenPullRequests) != 1 {
 		t.Fatalf("got %d Acme PRs, want 1", len(report.Repositories[0].Left.OpenPullRequests))
@@ -146,9 +146,9 @@ func TestStatusDoesNotAttemptHistoryInspection(t *testing.T) {
 	}
 }
 
-func pairedReader(tixBranches map[string]string, globexBranches map[string]string) fakeReader {
+func pairedReader(acmeBranches map[string]string, globexBranches map[string]string) fakeReader {
 	return fakeReader{snapshots: map[string]github.Snapshot{
-		"Acme-Org/api-gateway":   {Branches: tixBranches},
+		"Acme-Org/api-gateway":   {Branches: acmeBranches},
 		"Globex-Org/api-gateway": {Branches: globexBranches},
 	}}
 }
@@ -194,7 +194,7 @@ func TestThreeOrganizationsGiveOneReportEntryPerServiceAndPair(t *testing.T) {
 
 	reader := &countingReader{calls: map[string]int{}, fakeReader: fakeReader{snapshots: map[string]github.Snapshot{
 		"Initech-Org/api-gateway":   {Branches: map[string]string{"main": "euf"}},
-		"Acme-Org/api-gateway":      {Branches: map[string]string{"main": "tix"}},
+		"Acme-Org/api-gateway":      {Branches: map[string]string{"main": "acme"}},
 		"Globex-Org/api-gateway":    {Branches: map[string]string{"main": "euf"}},
 		"Acme-Org/ledger-service":   {Branches: map[string]string{"main": "same"}},
 		"Globex-Org/ledger-service": {Branches: map[string]string{"main": "same"}},
@@ -243,8 +243,8 @@ func TestAPairNamesTheOrganizationThatReceivesThePullRequest(t *testing.T) {
 	cfg := threeOrganizationConfig()
 	reader := fakeReader{snapshots: map[string]github.Snapshot{
 		"Initech-Org/api-gateway": {Branches: map[string]string{"main": "euf"}},
-		"Acme-Org/api-gateway":    {Branches: map[string]string{"main": "tix"}},
-		"Globex-Org/api-gateway":  {Branches: map[string]string{"main": "tix"}},
+		"Acme-Org/api-gateway":    {Branches: map[string]string{"main": "acme"}},
+		"Globex-Org/api-gateway":  {Branches: map[string]string{"main": "acme"}},
 	}}
 	inspector := &fakeInspector{comparisons: map[string]gitinspect.Comparison{"main": {Relation: gitinspect.RelationLeftBehind}}}
 	cfg.Services = []string{"api-gateway"}
